@@ -139,6 +139,15 @@
       border-bottom: 1px solid #1e293b;
     }
     .results-list div:last-child { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 0.1rem 0.45rem;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      margin-left: 0.35rem;
+    }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
     details {
@@ -203,6 +212,7 @@
       <h2>4. Cerca Target & Dati JWST</h2>
       <label for="targetInput">Oggetto celeste (es. NGC 3324, M16, NGC 3132)</label>
       <input type="text" id="targetInput" value="NGC 3324" />
+      <button id="randomTargetBtn">🎲 Scegli a caso (con dati disponibili)</button>
       <button id="mastSearchBtn" class="secondary">Cerca Coordinate & Osservazioni</button>
       <div id="mastResults" class="results-list" style="display:none;"></div>
 
@@ -226,6 +236,22 @@
 </div>
 
 <script>
+/**
+ * Catalogo di corpi celesti noti per avere osservazioni pubbliche JWST su MAST.
+ */
+const AVAILABLE_JWST_TARGETS = [
+  { name: "NGC 3324", category: "Nebulosa / Formazione stellare", note: "Bordo della Nebulosa della Carina" },
+  { name: "NGC 3132", category: "Nebulosa planetaria", note: "Nebulosa Anello del Sud" },
+  { name: "M16", category: "Nebulosa a emissione", note: "Nebulosa Aquila / Pilastri della Creazione" },
+  { name: "NGC 7318", category: "Galassie interagenti", note: "Quintetto di Stephan" },
+  { name: "NGC 628", category: "Galassia a spirale", note: "Galassia Fantasma (M74)" },
+  { name: "NGC 1365", category: "Galassia a spirale barrata", note: "Grande Spirale Barrata" },
+  { name: "Cassiopeia A", category: "Resto di supernova", note: "Polvere cosmica e filamenti di gas" },
+  { name: "SMACS 0723", category: "Ammasso di galassie", note: "Campo profondo e lente gravitazionale" },
+  { name: "NGC 346", category: "Regione H II", note: "Formazione stellare nella Piccola Nube di Magellano" },
+  { name: "IC 348", category: "Ammasso / Nebulosa a riflessione", note: "Giovani stelle e dischi protoplanetari" }
+];
+
 /**
  * Parser FITS minimale lato client: legge header ed estrae la prima matrice 2D (es. estensione SCI).
  */
@@ -386,6 +412,7 @@ function stretchChannel(data, percentile, softening) {
 }
 
 let loadedChannels = [];
+let selectedTargetMeta = null;
 
 const dropzone = document.getElementById("dropzone");
 const fileInput = document.getElementById("fileInput");
@@ -579,8 +606,7 @@ document.getElementById("downloadBtn").addEventListener("click", () => {
   link.click();
 });
 
-// Ricerca tramite CDS Sesame (CORS-friendly) + link diretti a MAST e Aladin
-document.getElementById("mastSearchBtn").addEventListener("click", async () => {
+async function searchTarget() {
   const target = document.getElementById("targetInput").value.trim();
   const proxyPrefix = document.getElementById("proxyInput").value.trim();
   const box = document.getElementById("mastResults");
@@ -591,9 +617,11 @@ document.getElementById("mastSearchBtn").addEventListener("click", async () => {
 
   const mastUrl = `https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html?searchQuery=${encodeURIComponent(target)}`;
   const aladinUrl = `https://aladin.cds.unistra.fr/AladinLite/?target=${encodeURIComponent(target)}&fov=0.25&survey=P%2FJWST%2Fcolor`;
+  const extraInfo = selectedTargetMeta && selectedTargetMeta.name.toLowerCase() === target.toLowerCase()
+    ? `<div><span class="badge">${selectedTargetMeta.category}</span> ${selectedTargetMeta.note}</div>`
+    : "";
 
   try {
-    // CDS Sesame XML API consente chiamate CORS dal browser
     const sesameUrl = `https://cds.unistra.fr/cgi-bin/nph-sesame/-oxp/SNV?${encodeURIComponent(target)}`;
     const fetchUrl = proxyPrefix ? proxyPrefix + encodeURIComponent(sesameUrl) : sesameUrl;
 
@@ -609,6 +637,7 @@ document.getElementById("mastSearchBtn").addEventListener("click", async () => {
 
     if (!raNode || !decNode) {
       box.innerHTML = `
+        ${extraInfo}
         <div>Oggetto non trovato nel catalogo Sesame.</div>
         <div><a href="${mastUrl}" target="_blank" rel="noopener">Cerca comunque "${target}" su MAST Portal →</a></div>
       `;
@@ -621,18 +650,33 @@ document.getElementById("mastSearchBtn").addEventListener("click", async () => {
 
     box.innerHTML = `
       <div><strong>${target}</strong> (${otype})</div>
+      ${extraInfo}
       <div><strong>Coordinate J2000:</strong> RA ${ra}°, Dec ${dec}°</div>
       <div><a href="${mastUrl}" target="_blank" rel="noopener">1. Scarica file *_i2d.fits JWST dal MAST Portal →</a></div>
       <div><a href="${aladinUrl}" target="_blank" rel="noopener">2. Esplora campo celeste su Aladin Sky Atlas →</a></div>
     `;
   } catch (err) {
     box.innerHTML = `
+      ${extraInfo}
       <div>Impossibile interrogare il servizio remoto (${err.message}).</div>
       <div><a href="${mastUrl}" target="_blank" rel="noopener">Apri direttamente "${target}" sul MAST Portal →</a></div>
       <div><a href="${aladinUrl}" target="_blank" rel="noopener">Apri su Aladin Sky Atlas →</a></div>
     `;
   }
+}
+
+document.getElementById("randomTargetBtn").addEventListener("click", () => {
+  const currentVal = document.getElementById("targetInput").value.trim().toLowerCase();
+  const candidates = AVAILABLE_JWST_TARGETS.filter(t => t.name.toLowerCase() !== currentVal);
+  const pool = candidates.length > 0 ? candidates : AVAILABLE_JWST_TARGETS;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+
+  selectedTargetMeta = picked;
+  document.getElementById("targetInput").value = picked.name;
+  searchTarget();
 });
+
+document.getElementById("mastSearchBtn").addEventListener("click", searchTarget);
 </script>
 </body>
 </html>

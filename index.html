@@ -32,7 +32,7 @@
 
     .container {
       display: grid;
-      grid-template-columns: 360px 1fr;
+      grid-template-columns: 370px 1fr;
       gap: 1.5rem;
       padding: 1.5rem 2rem;
       max-width: 1500px;
@@ -127,22 +127,26 @@
       text-align: center;
     }
     .results-list {
-      max-height: 160px;
-      overflow-y: auto;
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       background: #0b1120;
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 0.5rem;
+      padding: 0.65rem;
       margin-bottom: 0.75rem;
     }
     .results-list div {
-      padding: 0.35rem 0.4rem;
+      padding: 0.35rem 0;
       border-bottom: 1px solid #1e293b;
     }
     .results-list div:last-child { border-bottom: none; }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    details {
+      margin-top: 0.5rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    summary { cursor: pointer; color: var(--text); }
   </style>
 </head>
 <body>
@@ -196,15 +200,19 @@
     </div>
 
     <div class="card">
-      <h2>Cerca osservazioni su MAST</h2>
-      <label for="targetInput">Oggetto celeste (es. NGC 3324, M16, Stephan's Quintet)</label>
+      <h2>4. Cerca Target & Dati JWST</h2>
+      <label for="targetInput">Oggetto celeste (es. NGC 3324, M16, NGC 3132)</label>
       <input type="text" id="targetInput" value="NGC 3324" />
-      <button id="mastSearchBtn" class="secondary">Cerca su MAST API</button>
+      <button id="mastSearchBtn" class="secondary">Cerca Coordinate & Osservazioni</button>
       <div id="mastResults" class="results-list" style="display:none;"></div>
-      <small style="color:var(--muted);">
-        Puoi scaricare i file <code>*_i2d.fits</code> anche direttamente dal
-        <a href="https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html" target="_blank" rel="noopener">MAST Portal</a>.
-      </small>
+
+      <details>
+        <summary>Opzioni avanzate (CORS Proxy opzionale)</summary>
+        <div style="margin-top:0.5rem;">
+          <label for="proxyInput">URL Proxy (es. Cloudflare Worker):</label>
+          <input type="text" id="proxyInput" placeholder="https://tuo-worker.workers.dev/?url=" />
+        </div>
+      </details>
     </div>
   </div>
 
@@ -230,7 +238,6 @@ function parseFITS(arrayBuffer) {
   let foundImage = null;
 
   while (offset + 2880 <= bytes.length) {
-    // Lettura blocchi header da 2880 byte (36 card da 80 caratteri)
     let headerCards = [];
     let endFound = false;
 
@@ -284,7 +291,6 @@ function parseFITS(arrayBuffer) {
     const dataBytes = numElements * bytesPerVal;
     const paddedDataBytes = Math.ceil(dataBytes / 2880) * 2880;
 
-    // Se è una matrice immagine 2D (es. estensione SCI), leggiamola
     if (naxis === 2 && meta.NAXIS1 > 0 && meta.NAXIS2 > 0 && !foundImage) {
       const width = meta.NAXIS1;
       const height = meta.NAXIS2;
@@ -324,9 +330,6 @@ function parseFITS(arrayBuffer) {
   return foundImage;
 }
 
-/**
- * Ricampiona un'immagine su una griglia target (width x height) tramite interpolazione bilineare.
- */
 function resizeChannel(src, targetW, targetH) {
   if (src.width === targetW && src.height === targetH) return src.data;
   const out = new Float32Array(targetW * targetH);
@@ -358,9 +361,6 @@ function resizeChannel(src, targetW, targetH) {
   return out;
 }
 
-/**
- * Calcola percentile campionando i pixel positivi e applica lo stretch asinh.
- */
 function stretchChannel(data, percentile, softening) {
   const sample = [];
   const step = Math.max(1, Math.floor(data.length / 50000));
@@ -385,7 +385,6 @@ function stretchChannel(data, percentile, softening) {
   return out;
 }
 
-// Stato globale dei canali caricati
 let loadedChannels = [];
 
 const dropzone = document.getElementById("dropzone");
@@ -406,9 +405,9 @@ function updateChannelSelectors() {
       sel.appendChild(opt);
     });
     if (loadedChannels.length > 0) {
-      if (idx === 0) sel.value = loadedChannels.length - 1; // Rosso = ultimo
-      if (idx === 1) sel.value = Math.floor(loadedChannels.length / 2); // Verde = medio
-      if (idx === 2) sel.value = 0; // Blu = primo
+      if (idx === 0) sel.value = loadedChannels.length - 1;
+      if (idx === 1) sel.value = Math.floor(loadedChannels.length / 2);
+      if (idx === 2) sel.value = 0;
     }
   });
 }
@@ -420,7 +419,6 @@ function renderComposite() {
   const chG = loadedChannels[Number(chanG.value) || 0];
   const chB = loadedChannels[Number(chanB.value) || 0];
 
-  // Limita risoluzione anteprima a max 1600px per fluidità nel browser
   const maxDim = 1600;
   const scale = Math.min(1, maxDim / Math.max(chR.width, chR.height));
   const w = Math.max(1, Math.round(chR.width * scale));
@@ -441,7 +439,6 @@ function renderComposite() {
   const pixels = imgData.data;
 
   for (let y = 0; y < h; y++) {
-    // I file FITS hanno origine in basso a sinistra; Canvas in alto a sinistra
     const srcRow = (h - 1 - y) * w;
     const dstRow = y * w;
     for (let x = 0; x < w; x++) {
@@ -449,7 +446,6 @@ function renderComposite() {
       let g = gData[srcRow + x];
       let b = bData[srcRow + x];
 
-      // Regolazione saturazione
       const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       r = Math.min(1, Math.max(0, lum + (r - lum) * sat));
       g = Math.min(1, Math.max(0, lum + (g - lum) * sat));
@@ -484,7 +480,6 @@ async function handleFiles(fileList) {
   }
 
   if (parsed.length > 0) {
-    // Ordina per nome filtro (es. F090W -> F200W -> F444W)
     parsed.sort((a, b) => a.filter.localeCompare(b.filter));
     loadedChannels = parsed;
     document.getElementById("loadedFilesInfo").textContent =
@@ -494,7 +489,6 @@ async function handleFiles(fileList) {
   }
 }
 
-// Genera 3 canali sintetici realistici (nebulosa + stelle) per testare subito la pagina
 document.getElementById("demoBtn").addEventListener("click", () => {
   const w = 700, h = 700;
   const filters = [
@@ -503,7 +497,6 @@ document.getElementById("demoBtn").addEventListener("click", () => {
     { filter: "F444W", instrume: "NIRCAM", shift: 1.15, dust: 1.2 }
   ];
 
-  // Stelle fisse condivise tra i 3 canali
   const stars = Array.from({ length: 140 }, (_, i) => ({
     x: ((i * 197) % w),
     y: ((i * 313) % h),
@@ -524,7 +517,6 @@ document.getElementById("demoBtn").addEventListener("click", () => {
         data[y * w + x] = nebula + 0.02;
       }
     }
-    // Aggiungi stelle con picchi di diffrazione
     for (const s of stars) {
       const colorBoost = s.temp === idx ? 1.8 : 0.7;
       for (let dy = -6; dy <= 6; dy++) {
@@ -554,7 +546,6 @@ document.getElementById("demoBtn").addEventListener("click", () => {
   renderComposite();
 });
 
-// Eventi Drag & Drop e Input file
 dropzone.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", (e) => handleFiles(e.target.files));
 dropzone.addEventListener("dragover", (e) => {
@@ -568,7 +559,6 @@ dropzone.addEventListener("drop", (e) => {
   if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
 });
 
-// Controlli UI
 [chanR, chanG, chanB].forEach((el) => el.addEventListener("change", renderComposite));
 ["asinhSlider", "percSlider", "satSlider"].forEach((id) => {
   document.getElementById(id).addEventListener("input", (e) => {
@@ -582,7 +572,6 @@ dropzone.addEventListener("drop", (e) => {
   });
 });
 
-// Download PNG
 document.getElementById("downloadBtn").addEventListener("click", () => {
   const link = document.createElement("a");
   link.download = "jwst_composita.png";
@@ -590,41 +579,57 @@ document.getElementById("downloadBtn").addEventListener("click", () => {
   link.click();
 });
 
-// Ricerca osservazioni pubbliche tramite MAST API
+// Ricerca tramite CDS Sesame (CORS-friendly) + link diretti a MAST e Aladin
 document.getElementById("mastSearchBtn").addEventListener("click", async () => {
   const target = document.getElementById("targetInput").value.trim();
+  const proxyPrefix = document.getElementById("proxyInput").value.trim();
   const box = document.getElementById("mastResults");
   if (!target) return;
 
   box.style.display = "block";
-  box.innerHTML = "Interrogazione MAST in corso...";
+  box.innerHTML = "Risoluzione coordinate astronomiche in corso...";
+
+  const mastUrl = `https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html?searchQuery=${encodeURIComponent(target)}`;
+  const aladinUrl = `https://aladin.cds.unistra.fr/AladinLite/?target=${encodeURIComponent(target)}&fov=0.25&survey=P%2FJWST%2Fcolor`;
 
   try {
-    const payload = {
-      service: "Mast.Name.Lookup",
-      params: { input: target, format: "json" }
-    };
-    const resp = await fetch("https://mast.stsci.edu/api/v0/invoke", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "request=" + encodeURIComponent(JSON.stringify(payload))
-    });
-    const json = await resp.json();
-    const resolved = json?.resolvedCoordinate?.[0];
-    if (!resolved) {
-      box.innerHTML = "Oggetto non risolto. Prova sul portale MAST.";
+    // CDS Sesame XML API consente chiamate CORS dal browser
+    const sesameUrl = `https://cds.unistra.fr/cgi-bin/nph-sesame/-oxp/SNV?${encodeURIComponent(target)}`;
+    const fetchUrl = proxyPrefix ? proxyPrefix + encodeURIComponent(sesameUrl) : sesameUrl;
+
+    const resp = await fetch(fetchUrl);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const xmlText = await resp.text();
+
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+    const raNode = xmlDoc.querySelector("jradeg");
+    const decNode = xmlDoc.querySelector("jdedeg");
+    const otypeNode = xmlDoc.querySelector("otype");
+
+    if (!raNode || !decNode) {
+      box.innerHTML = `
+        <div>Oggetto non trovato nel catalogo Sesame.</div>
+        <div><a href="${mastUrl}" target="_blank" rel="noopener">Cerca comunque "${target}" su MAST Portal →</a></div>
+      `;
       return;
     }
-    const mastUrl = `https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html?searchQuery=${encodeURIComponent(target)}`;
+
+    const ra = parseFloat(raNode.textContent).toFixed(5);
+    const dec = parseFloat(decNode.textContent).toFixed(5);
+    const otype = otypeNode ? otypeNode.textContent : "Oggetto celeste";
+
     box.innerHTML = `
-      <div><strong>Coordinate:</strong> RA ${resolved.ra.toFixed(4)}°, Dec ${resolved.decl.toFixed(4)}°</div>
-      <div><a href="${mastUrl}" target="_blank" rel="noopener">Apri osservazioni JWST per "${target}" su MAST →</a></div>
+      <div><strong>${target}</strong> (${otype})</div>
+      <div><strong>Coordinate J2000:</strong> RA ${ra}°, Dec ${dec}°</div>
+      <div><a href="${mastUrl}" target="_blank" rel="noopener">1. Scarica file *_i2d.fits JWST dal MAST Portal →</a></div>
+      <div><a href="${aladinUrl}" target="_blank" rel="noopener">2. Esplora campo celeste su Aladin Sky Atlas →</a></div>
     `;
   } catch (err) {
-    const mastUrl = `https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html?searchQuery=${encodeURIComponent(target)}`;
     box.innerHTML = `
-      <div>Il browser ha bloccato la richiesta diretta (CORS).</div>
-      <div><a href="${mastUrl}" target="_blank" rel="noopener">Cerca "${target}" direttamente sul Portale MAST →</a></div>
+      <div>Impossibile interrogare il servizio remoto (${err.message}).</div>
+      <div><a href="${mastUrl}" target="_blank" rel="noopener">Apri direttamente "${target}" sul MAST Portal →</a></div>
+      <div><a href="${aladinUrl}" target="_blank" rel="noopener">Apri su Aladin Sky Atlas →</a></div>
     `;
   }
 });

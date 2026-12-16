@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JWST FITS Composer — Crea la tua immagine dallo spazio</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid var(--border);
+      background: radial-gradient(circle at top left, #172554 0%, var(--bg) 60%);
+    }
+    header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+    header p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+    .container {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 1.5rem;
+      padding: 1.5rem 2rem;
+      max-width: 1500px;
+      margin: 0 auto;
+    }
+    @media (max-width: 960px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .card h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.3rem; }
+    input[type="text"], select, button {
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1120;
+      color: var(--text);
+      font-size: 0.9rem;
+      margin-bottom: 0.75rem;
+    }
+    button {
+      background: var(--accent);
+      color: #04101f;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+    }
+    button.secondary:hover { background: #334155; }
+
+    .dropzone {
+      border: 2px dashed #334155;
+      border-radius: 10px;
+      padding: 1.25rem;
+      text-align: center;
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 0.75rem;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      color: var(--text);
+    }
+
+    .slider-row { margin-bottom: 0.75rem; }
+    .slider-row span { float: right; color: var(--accent); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .canvas-wrap {
+      background: #030712;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 540px;
+      padding: 1rem;
+      position: relative;
+    }
+    canvas {
+      max-width: 100%;
+      max-height: 75vh;
+      border-radius: 6px;
+      background: #000;
+    }
+    .status {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 0.6rem;
+      text-align: center;
+    }
+    .results-list {
+      max-height: 160px;
+      overflow-y: auto;
+      font-size: 0.82rem;
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .results-list div {
+      padding: 0.35rem 0.4rem;
+      border-bottom: 1px solid #1e293b;
+    }
+    .results-list div:last-child { border-bottom: none; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>JWST FITS Composer</h1>
+  <p>Combina dati infrarossi calibrati del James Webb Space Telescope direttamente nel tuo browser.</p>
+</header>
+
+<div class="container">
+  <!-- Pannello controlli -->
+  <div>
+    <div class="card">
+      <h2>1. Carica file FITS JWST</h2>
+      <div id="dropzone" class="dropzone">
+        Trascina qui 2 o 3 file <strong>.fits</strong> (es. <code>*_i2d.fits</code>)<br/>
+        <small>oppure clicca per selezionarli dal computer</small>
+        <input type="file" id="fileInput" accept=".fits,.fit" multiple hidden />
+      </div>
+      <button id="demoBtn" class="secondary">Carica dataset simulato JWST (Demo)</button>
+      <div id="loadedFilesInfo" class="status">Nessun file caricato.</div>
+    </div>
+
+    <div class="card">
+      <h2>2. Assegnazione Canali RGB</h2>
+      <label for="chanR">Canale Rosso (lunghezze d'onda più lunghe)</label>
+      <select id="chanR"></select>
+
+      <label for="chanG">Canale Verde (lunghezze d'onda intermedie)</label>
+      <select id="chanG"></select>
+
+      <label for="chanB">Canale Blu (lunghezze d'onda più corte)</label>
+      <select id="chanB"></select>
+    </div>
+
+    <div class="card">
+      <h2>3. Stretch Astronomico & Colore</h2>
+      <div class="slider-row">
+        <label>Softening Asinh <span id="asinhVal">0.05</span></label>
+        <input type="range" id="asinhSlider" min="0.005" max="0.5" step="0.005" value="0.05" />
+      </div>
+      <div class="slider-row">
+        <label>Taglio Alte Luci (Percentile %) <span id="percVal">99.5</span></label>
+        <input type="range" id="percSlider" min="95.0" max="99.99" step="0.05" value="99.5" />
+      </div>
+      <div class="slider-row">
+        <label>Saturazione <span id="satVal">1.15</span></label>
+        <input type="range" id="satSlider" min="0.5" max="2.0" step="0.05" value="1.15" />
+      </div>
+      <button id="downloadBtn">Scarica Immagine PNG</button>
+    </div>
+
+    <div class="card">
+      <h2>Cerca osservazioni su MAST</h2>
+      <label for="targetInput">Oggetto celeste (es. NGC 3324, M16, Stephan's Quintet)</label>
+      <input type="text" id="targetInput" value="NGC 3324" />
+      <button id="mastSearchBtn" class="secondary">Cerca su MAST API</button>
+      <div id="mastResults" class="results-list" style="display:none;"></div>
+      <small style="color:var(--muted);">
+        Puoi scaricare i file <code>*_i2d.fits</code> anche direttamente dal
+        <a href="https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html" target="_blank" rel="noopener">MAST Portal</a>.
+      </small>
+    </div>
+  </div>
+
+  <!-- Area immagine -->
+  <div class="canvas-wrap">
+    <canvas id="outputCanvas" width="800" height="800"></canvas>
+    <div id="canvasCaption" class="status">
+      Carica i file FITS oppure premi "Carica dataset simulato JWST (Demo)" per iniziare.
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * Parser FITS minimale lato client: legge header ed estrae la prima matrice 2D (es. estensione SCI).
+ */
+function parseFITS(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const decoder = new TextDecoder("ascii");
+  let offset = 0;
+
+  let primaryMeta = {};
+  let foundImage = null;
+
+  while (offset + 2880 <= bytes.length) {
+    // Lettura blocchi header da 2880 byte (36 card da 80 caratteri)
+    let headerCards = [];
+    let endFound = false;
+
+    while (!endFound && offset + 2880 <= bytes.length) {
+      const blockStr = decoder.decode(bytes.subarray(offset, offset + 2880));
+      offset += 2880;
+      for (let i = 0; i < 36; i++) {
+        const card = blockStr.slice(i * 80, (i + 1) * 80);
+        headerCards.push(card);
+        if (card.startsWith("END     ")) {
+          endFound = true;
+          break;
+        }
+      }
+    }
+
+    const meta = {};
+    for (const card of headerCards) {
+      const key = card.slice(0, 8).trim();
+      if (!key || key === "END" || key === "COMMENT" || key === "HISTORY") continue;
+      if (card[8] === "=") {
+        let rawVal = card.slice(10).split("/")[0].trim();
+        if (rawVal.startsWith("'") && rawVal.endsWith("'")) {
+          rawVal = rawVal.slice(1, -1).trim();
+        } else if (rawVal === "T") {
+          rawVal = true;
+        } else if (rawVal === "F") {
+          rawVal = false;
+        } else if (!isNaN(Number(rawVal))) {
+          rawVal = Number(rawVal);
+        }
+        meta[key] = rawVal;
+      }
+    }
+
+    if (Object.keys(primaryMeta).length === 0) {
+      primaryMeta = { ...meta };
+    }
+
+    const bitpix = meta.BITPIX || 0;
+    const naxis = meta.NAXIS || 0;
+    let numElements = 0;
+    if (naxis > 0) {
+      numElements = 1;
+      for (let d = 1; d <= naxis; d++) {
+        numElements *= (meta[`NAXIS${d}`] || 0);
+      }
+    }
+
+    const bytesPerVal = Math.abs(bitpix) / 8;
+    const dataBytes = numElements * bytesPerVal;
+    const paddedDataBytes = Math.ceil(dataBytes / 2880) * 2880;
+
+    // Se è una matrice immagine 2D (es. estensione SCI), leggiamola
+    if (naxis === 2 && meta.NAXIS1 > 0 && meta.NAXIS2 > 0 && !foundImage) {
+      const width = meta.NAXIS1;
+      const height = meta.NAXIS2;
+      const view = new DataView(arrayBuffer, offset, dataBytes);
+      const data = new Float32Array(numElements);
+      const bscale = meta.BSCALE !== undefined ? meta.BSCALE : 1;
+      const bzero = meta.BZERO !== undefined ? meta.BZERO : 0;
+
+      for (let i = 0; i < numElements; i++) {
+        let val = 0;
+        const pos = i * bytesPerVal;
+        if (bitpix === -32) val = view.getFloat32(pos, false);
+        else if (bitpix === -64) val = view.getFloat64(pos, false);
+        else if (bitpix === 16) val = view.getInt16(pos, false);
+        else if (bitpix === 32) val = view.getInt32(pos, false);
+        else if (bitpix === 8) val = view.getUint8(pos);
+        data[i] = Number.isFinite(val) ? val * bscale + bzero : 0;
+      }
+
+      foundImage = {
+        width,
+        height,
+        data,
+        filter: primaryMeta.FILTER || meta.FILTER || primaryMeta.PUPIL || "Sconosciuto",
+        instrume: primaryMeta.INSTRUME || meta.INSTRUME || "JWST",
+        target: primaryMeta.TARGNAME || meta.TARGNAME || ""
+      };
+      break;
+    }
+
+    offset += paddedDataBytes;
+  }
+
+  if (!foundImage) {
+    throw new Error("Nessuna matrice immagine 2D valida trovata nel file FITS.");
+  }
+  return foundImage;
+}
+
+/**
+ * Ricampiona un'immagine su una griglia target (width x height) tramite interpolazione bilineare.
+ */
+function resizeChannel(src, targetW, targetH) {
+  if (src.width === targetW && src.height === targetH) return src.data;
+  const out = new Float32Array(targetW * targetH);
+  const scaleX = src.width / targetW;
+  const scaleY = src.height / targetH;
+
+  for (let y = 0; y < targetH; y++) {
+    const sy = Math.min(src.height - 1, y * scaleY);
+    const y0 = Math.floor(sy);
+    const y1 = Math.min(src.height - 1, y0 + 1);
+    const fy = sy - y0;
+
+    for (let x = 0; x < targetW; x++) {
+      const sx = Math.min(src.width - 1, x * scaleX);
+      const x0 = Math.floor(sx);
+      const x1 = Math.min(src.width - 1, x0 + 1);
+      const fx = sx - x0;
+
+      const v00 = src.data[y0 * src.width + x0];
+      const v10 = src.data[y0 * src.width + x1];
+      const v01 = src.data[y1 * src.width + x0];
+      const v11 = src.data[y1 * src.width + x1];
+
+      out[y * targetW + x] =
+        (v00 * (1 - fx) + v10 * fx) * (1 - fy) +
+        (v01 * (1 - fx) + v11 * fx) * fy;
+    }
+  }
+  return out;
+}
+
+/**
+ * Calcola percentile campionando i pixel positivi e applica lo stretch asinh.
+ */
+function stretchChannel(data, percentile, softening) {
+  const sample = [];
+  const step = Math.max(1, Math.floor(data.length / 50000));
+  for (let i = 0; i < data.length; i += step) {
+    if (data[i] > 0 && Number.isFinite(data[i])) sample.push(data[i]);
+  }
+  sample.sort((a, b) => a - b);
+
+  const pLow = sample[Math.floor(sample.length * 0.02)] || 0;
+  const pHighIdx = Math.min(sample.length - 1, Math.floor(sample.length * (percentile / 100)));
+  const pHigh = sample[pHighIdx] || 1;
+  const range = Math.max(1e-12, pHigh - pLow);
+
+  const denom = Math.asinh(1 / softening);
+  const out = new Float32Array(data.length);
+
+  for (let i = 0; i < data.length; i++) {
+    const norm = Math.max(0, (data[i] - pLow) / range);
+    const val = Math.asinh(norm / softening) / denom;
+    out[i] = Math.min(1, Math.max(0, val));
+  }
+  return out;
+}
+
+// Stato globale dei canali caricati
+let loadedChannels = [];
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+const chanR = document.getElementById("chanR");
+const chanG = document.getElementById("chanG");
+const chanB = document.getElementById("chanB");
+const canvas = document.getElementById("outputCanvas");
+const ctx = canvas.getContext("2d");
+
+function updateChannelSelectors() {
+  [chanR, chanG, chanB].forEach((sel, idx) => {
+    sel.innerHTML = "";
+    loadedChannels.forEach((ch, cIdx) => {
+      const opt = document.createElement("option");
+      opt.value = cIdx;
+      opt.textContent = `${ch.name} (${ch.instrume} ${ch.filter})`;
+      sel.appendChild(opt);
+    });
+    if (loadedChannels.length > 0) {
+      if (idx === 0) sel.value = loadedChannels.length - 1; // Rosso = ultimo
+      if (idx === 1) sel.value = Math.floor(loadedChannels.length / 2); // Verde = medio
+      if (idx === 2) sel.value = 0; // Blu = primo
+    }
+  });
+}
+
+function renderComposite() {
+  if (loadedChannels.length === 0) return;
+
+  const chR = loadedChannels[Number(chanR.value) || 0];
+  const chG = loadedChannels[Number(chanG.value) || 0];
+  const chB = loadedChannels[Number(chanB.value) || 0];
+
+  // Limita risoluzione anteprima a max 1600px per fluidità nel browser
+  const maxDim = 1600;
+  const scale = Math.min(1, maxDim / Math.max(chR.width, chR.height));
+  const w = Math.max(1, Math.round(chR.width * scale));
+  const h = Math.max(1, Math.round(chR.height * scale));
+
+  canvas.width = w;
+  canvas.height = h;
+
+  const softening = parseFloat(document.getElementById("asinhSlider").value);
+  const percentile = parseFloat(document.getElementById("percSlider").value);
+  const sat = parseFloat(document.getElementById("satSlider").value);
+
+  const rData = stretchChannel(resizeChannel(chR, w, h), percentile, softening);
+  const gData = stretchChannel(resizeChannel(chG, w, h), percentile, softening);
+  const bData = stretchChannel(resizeChannel(chB, w, h), percentile, softening);
+
+  const imgData = ctx.createImageData(w, h);
+  const pixels = imgData.data;
+
+  for (let y = 0; y < h; y++) {
+    // I file FITS hanno origine in basso a sinistra; Canvas in alto a sinistra
+    const srcRow = (h - 1 - y) * w;
+    const dstRow = y * w;
+    for (let x = 0; x < w; x++) {
+      let r = rData[srcRow + x];
+      let g = gData[srcRow + x];
+      let b = bData[srcRow + x];
+
+      // Regolazione saturazione
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      r = Math.min(1, Math.max(0, lum + (r - lum) * sat));
+      g = Math.min(1, Math.max(0, lum + (g - lum) * sat));
+      b = Math.min(1, Math.max(0, lum + (b - lum) * sat));
+
+      const p = (dstRow + x) * 4;
+      pixels[p] = Math.round(r * 255);
+      pixels[p + 1] = Math.round(g * 255);
+      pixels[p + 2] = Math.round(b * 255);
+      pixels[p + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  document.getElementById("canvasCaption").textContent =
+    `Composita JWST — R: ${chR.filter} | G: ${chG.filter} | B: ${chB.filter} (${w}×${h} px)`;
+}
+
+async function handleFiles(fileList) {
+  document.getElementById("loadedFilesInfo").textContent = "Lettura file FITS in corso...";
+  const parsed = [];
+
+  for (const file of fileList) {
+    try {
+      const buf = await file.arrayBuffer();
+      const img = parseFITS(buf);
+      img.name = file.name;
+      parsed.push(img);
+    } catch (err) {
+      alert(`Errore nel file ${file.name}: ${err.message}`);
+    }
+  }
+
+  if (parsed.length > 0) {
+    // Ordina per nome filtro (es. F090W -> F200W -> F444W)
+    parsed.sort((a, b) => a.filter.localeCompare(b.filter));
+    loadedChannels = parsed;
+    document.getElementById("loadedFilesInfo").textContent =
+      `Caricati ${loadedChannels.length} canali FITS.`;
+    updateChannelSelectors();
+    renderComposite();
+  }
+}
+
+// Genera 3 canali sintetici realistici (nebulosa + stelle) per testare subito la pagina
+document.getElementById("demoBtn").addEventListener("click", () => {
+  const w = 700, h = 700;
+  const filters = [
+    { filter: "F090W", instrume: "NIRCAM", shift: 0.85, dust: 0.4 },
+    { filter: "F200W", instrume: "NIRCAM", shift: 1.0,  dust: 0.7 },
+    { filter: "F444W", instrume: "NIRCAM", shift: 1.15, dust: 1.2 }
+  ];
+
+  // Stelle fisse condivise tra i 3 canali
+  const stars = Array.from({ length: 140 }, (_, i) => ({
+    x: ((i * 197) % w),
+    y: ((i * 313) % h),
+    amp: 15 + (i % 7) * 12,
+    temp: (i % 3)
+  }));
+
+  loadedChannels = filters.map((cfg, idx) => {
+    const data = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const nx = (x / w - 0.5) * 3.2;
+        const ny = (y / h - 0.5) * 3.2;
+        const r = Math.hypot(nx, ny);
+        const ridge = Math.sin(nx * 2.4 + Math.cos(ny * 2.1) * cfg.shift) *
+                      Math.cos(ny * 2.2 - nx * 0.8);
+        const nebula = Math.max(0, (1.3 - r) * (0.6 + 0.5 * ridge)) * cfg.dust;
+        data[y * w + x] = nebula + 0.02;
+      }
+    }
+    // Aggiungi stelle con picchi di diffrazione
+    for (const s of stars) {
+      const colorBoost = s.temp === idx ? 1.8 : 0.7;
+      for (let dy = -6; dy <= 6; dy++) {
+        for (let dx = -6; dx <= 6; dx++) {
+          const px = s.x + dx, py = s.y + dy;
+          if (px >= 0 && px < w && py >= 0 && py < h) {
+            const d2 = dx * dx + dy * dy;
+            const spike = (dx === 0 || dy === 0) ? 0.35 : 0;
+            data[py * w + px] += s.amp * colorBoost * (Math.exp(-d2 / 2.2) + spike * Math.exp(-Math.abs(dx + dy) / 3));
+          }
+        }
+      }
+    }
+    return {
+      name: `demo_${cfg.filter}.fits`,
+      width: w,
+      height: h,
+      data,
+      filter: cfg.filter,
+      instrume: cfg.instrume
+    };
+  });
+
+  document.getElementById("loadedFilesInfo").textContent =
+    "Dataset simulato JWST attivo (3 filtri NIRCam).";
+  updateChannelSelectors();
+  renderComposite();
+});
+
+// Eventi Drag & Drop e Input file
+dropzone.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", (e) => handleFiles(e.target.files));
+dropzone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropzone.classList.add("dragover");
+});
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+});
+
+// Controlli UI
+[chanR, chanG, chanB].forEach((el) => el.addEventListener("change", renderComposite));
+["asinhSlider", "percSlider", "satSlider"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", (e) => {
+    const labelMap = {
+      asinhSlider: "asinhVal",
+      percSlider: "percVal",
+      satSlider: "satVal"
+    };
+    document.getElementById(labelMap[id]).textContent = e.target.value;
+    renderComposite();
+  });
+});
+
+// Download PNG
+document.getElementById("downloadBtn").addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.download = "jwst_composita.png";
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+});
+
+// Ricerca osservazioni pubbliche tramite MAST API
+document.getElementById("mastSearchBtn").addEventListener("click", async () => {
+  const target = document.getElementById("targetInput").value.trim();
+  const box = document.getElementById("mastResults");
+  if (!target) return;
+
+  box.style.display = "block";
+  box.innerHTML = "Interrogazione MAST in corso...";
+
+  try {
+    const payload = {
+      service: "Mast.Name.Lookup",
+      params: { input: target, format: "json" }
+    };
+    const resp = await fetch("https://mast.stsci.edu/api/v0/invoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "request=" + encodeURIComponent(JSON.stringify(payload))
+    });
+    const json = await resp.json();
+    const resolved = json?.resolvedCoordinate?.[0];
+    if (!resolved) {
+      box.innerHTML = "Oggetto non risolto. Prova sul portale MAST.";
+      return;
+    }
+    const mastUrl = `https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html?searchQuery=${encodeURIComponent(target)}`;
+    box.innerHTML = `
+      <div><strong>Coordinate:</strong> RA ${resolved.ra.toFixed(4)}°, Dec ${resolved.decl.toFixed(4)}°</div>
+      <div><a href="${mastUrl}" target="_blank" rel="noopener">Apri osservazioni JWST per "${target}" su MAST →</a></div>
+    `;
+  } catch (err) {
+    const mastUrl = `https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html?searchQuery=${encodeURIComponent(target)}`;
+    box.innerHTML = `
+      <div>Il browser ha bloccato la richiesta diretta (CORS).</div>
+      <div><a href="${mastUrl}" target="_blank" rel="noopener">Cerca "${target}" direttamente sul Portale MAST →</a></div>
+    `;
+  }
+});
+</script>
+</body>
+</html>
